@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>The Heritage Farm Co. | Premium Chicken Delivery</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Use Inter font family -->
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap");
+      body {
+        font-family: "Inter", sans-serif;
+      }
+      .hero-bg {
+        /* Placeholder for a professional, rustic farm image */
+        background-image: url("https://placehold.co/1200x500/059669/ffffff?text=Fresh+Farm+Poultry");
+        background-size: cover;
+        background-position: center;
+      }
+    </style>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+  </head>
+  <body class="bg-gray-50 text-stone-800">
+    <!-- Firebase Imports and Setup (MANDATORY FOR E-COMMERCE) -->
+    <script type="module">
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+      import {
+        getAuth,
+        signInAnonymously,
+        signInWithCustomToken,
+        onAuthStateChanged,
+      } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+      import {
+        getFirestore,
+        collection,
+        onSnapshot,
+        query,
+      } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+      import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+      // Ensure debug logging is enabled for troubleshooting
+      setLogLevel("Debug");
+
+      // Global variables provided by the environment
+      const appId =
+        typeof __app_id !== "undefined" ? __app_id : "default-app-id";
+      const firebaseConfig =
+        typeof __firebase_config !== "undefined"
+          ? JSON.parse(__firebase_config)
+          : null;
+      const initialAuthToken =
+        typeof __initial_auth_token !== "undefined"
+          ? __initial_auth_token
+          : null;
+
+      let db, auth;
+      let userId = null; // Will store the authenticated user's ID
+
+      /**
+       * Initializes Firebase and authenticates the user.
+       * MUST be run before any Firestore operations.
+       */
+      async function initializeFirebase() {
+        if (!firebaseConfig) {
+          console.error(
+            "Firebase config is missing. Cannot initialize Firestore."
+          );
+          document.getElementById("product-list").innerHTML =
+            '<p class="text-center text-red-500">Database is not configured. Displaying mock data only.</p>';
+          return;
+        }
+
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        // Authentication logic
+        onAuthStateChanged(auth, async (user) => {
+          if (user) {
+            userId = user.uid;
+            console.log("Authenticated with user ID:", userId);
+            // Display the user ID for multi-user collaboration/identification
+            document.getElementById(
+              "user-id-display"
+            ).textContent = `User ID: ${userId}`;
+
+            // Now that we have a user, we can try to fetch real data
+            fetchProductData();
+          } else {
+            // Try to sign in with the custom token or anonymously
+            try {
+              if (initialAuthToken) {
+                await signInWithCustomToken(auth, initialAuthToken);
+              } else {
+                // Fallback to anonymous sign-in if no token is provided
+                await signInAnonymously(auth);
+              }
+            } catch (error) {
+              console.error("Firebase authentication failed:", error);
+              // Fallback to mock data if authentication fails
+              renderMockProducts();
+            }
+          }
+        });
+      }
+
+      /**
+       * Fetches real-time product data from a public Firestore collection.
+       */
+      function fetchProductData() {
+        // Public data path: /artifacts/{appId}/public/data/chickenProducts
+        const productsColRef = collection(
+          db,
+          "artifacts",
+          appId,
+          "public",
+          "data",
+          "chickenProducts"
+        );
+        const productsQuery = query(productsColRef);
+
+        // Use onSnapshot for real-time updates (MANDATORY)
+        onSnapshot(
+          productsQuery,
+          (snapshot) => {
+            const products = [];
+            snapshot.forEach((doc) => {
+              // Include the document ID for editing/purchasing later
+              products.push({ id: doc.id, ...doc.data() });
+            });
+
+            if (products.length > 0) {
+              renderProducts(products);
+            } else {
+              // If the collection is empty, display mock data
+              renderMockProducts();
+            }
+          },
+          (error) => {
+            console.error("Error fetching products:", error);
+            renderMockProducts();
+          }
+        );
+      }
+
+      // --- MOCK DATA AND RENDERING FUNCTIONS ---
+      const MOCK_PRODUCTS = [
+        {
+          id: "1",
+          name: "Whole Free-Range Chicken",
+          price: 18.99,
+          unit: "Avg. 4 lbs",
+          description: "Pasture-raised, whole bird, ready for roasting.",
+          image: "https://placehold.co/400x300/a8a29e/3f3f46?text=Whole",
+        },
+        {
+          id: "2",
+          name: "Boneless Chicken Breasts",
+          price: 12.5,
+          unit: "per lb",
+          description: "Two large, skinless, boneless breasts. Vacuum sealed.",
+          image: "https://placehold.co/400x300/a8a29e/3f3f46?text=Breasts",
+        },
+        {
+          id: "3",
+          name: "Premium Drumsticks",
+          price: 8.75,
+          unit: "2 lbs pack",
+          description: "The best dark meat. Perfect for grilling or frying.",
+          image: "https://placehold.co/400x300/a8a29e/3f3f46?text=Drumsticks",
+        },
+      ];
+
+      function renderProducts(products) {
+        const productList = document.getElementById("product-list");
+        productList.innerHTML = products
+          .map(
+            (product) => `
+                <div class="bg-white rounded-xl shadow-lg overflow-hidden transition transform hover:scale-[1.02] duration-300">
+                    <img src="${product.image}" alt="${
+              product.name
+            }" class="w-full h-48 object-cover">
+                    <div class="p-6">
+                        <h3 class="text-xl font-semibold text-emerald-700 mb-1">${
+                          product.name
+                        }</h3>
+                        <p class="text-sm text-stone-500 mb-3">${
+                          product.description
+                        }</p>
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-2xl font-bold text-stone-800">$${product.price.toFixed(
+                                  2
+                                )}</p>
+                                <p class="text-xs text-stone-500/75">${
+                                  product.unit
+                                }</p>
+                            </div>
+                            <button onclick="addToCart('${product.id}', '${
+              product.name
+            }')" class="flex items-center space-x-2 bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-2 px-4 rounded-full shadow-md transition duration-200">
+                                <span data-lucide="shopping-cart" class="w-4 h-4"></span>
+                                <span>Add to Cart</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `
+          )
+          .join("");
+        lucide.createIcons(); // Re-render icons after DOM update
+      }
+
+      function renderMockProducts() {
+        const productList = document.getElementById("product-list");
+        productList.innerHTML =
+          '<p class="col-span-full text-center text-stone-500 mb-4">Displaying sample products. Real-time data loading will begin after a product collection is added to Firestore.</p>';
+        renderProducts(MOCK_PRODUCTS);
+      }
+
+      // Initialize on window load
+      window.onload = initializeFirebase;
+
+      // Simple cart placeholder function (will be expanded later)
+      window.addToCart = (productId, productName) => {
+        const cartMessage = document.getElementById("cart-message");
+        cartMessage.textContent = `${productName} added to your cart! (Product ID: ${productId})`;
+        cartMessage.classList.remove("hidden");
+        setTimeout(() => cartMessage.classList.add("hidden"), 3000);
+        console.log(`Product ${productId} added to cart.`);
+      };
+
+      // Mobile Menu Toggle
+      window.toggleMenu = () => {
+        const menu = document.getElementById("mobile-menu");
+        menu.classList.toggle("hidden");
+      };
+
+      window.showLoginModal = () => {
+        // In a real app, this would show a custom modal, not an alert
+        const cartMessage = document.getElementById("cart-message");
+        cartMessage.textContent =
+          "Purchase functionality will be implemented in the next step using Firestore transactions!";
+        cartMessage.classList.remove("hidden", "bg-emerald-500");
+        cartMessage.classList.add("bg-amber-500");
+        setTimeout(() => {
+          cartMessage.classList.add("hidden");
+          cartMessage.classList.remove("bg-amber-500");
+          cartMessage.classList.add("bg-emerald-500");
+        }, 4000);
+      };
+    </script>
+
+    <!-- Cart Message Modal (Custom Alert) -->
+    <div
+      id="cart-message"
+      class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-emerald-500 text-white p-4 rounded-lg shadow-xl transition-opacity duration-300"
+    >
+      Item added to cart!
+    </div>
+
+    <!-- User ID Display (MANDATORY for Firebase Apps) -->
+    <div
+      class="fixed bottom-0 right-0 p-2 text-xs bg-stone-200 text-stone-600 rounded-tl-lg shadow-inner z-50"
+    >
+      <span id="user-id-display">Authenticating...</span>
+    </div>
+
+    <!-- Header and Navigation -->
+    <header class="sticky top-0 bg-white shadow-md z-40">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex justify-between items-center h-16">
+          <!-- Logo -->
+          <a href="#" class="flex-shrink-0 flex items-center space-x-2">
+            <span data-lucide="feather" class="w-6 h-6 text-emerald-600"></span>
+            <span class="text-2xl font-black text-stone-800"
+              >Heritage Farm</span
+            >
+          </a>
+
+          <!-- Desktop Navigation -->
+          <nav class="hidden md:flex space-x-8 text-stone-700 font-medium">
+            <a href="#products" class="hover:text-emerald-600 transition"
+              >Shop Fresh Cuts</a
+            >
+            <a href="#about" class="hover:text-emerald-600 transition"
+              >Our Story</a
+            >
+            <a href="#contact" class="hover:text-emerald-600 transition"
+              >Contact</a
+            >
+          </nav>
+
+          <!-- Cart and Account Buttons -->
+          <div class="flex items-center space-x-4">
+            <button
+              class="p-2 rounded-full bg-gray-100 hover:bg-emerald-50 transition"
+              onclick="showLoginModal()"
+            >
+              <span data-lucide="user" class="w-5 h-5 text-stone-700"></span>
+            </button>
+            <button
+              class="relative p-2 rounded-full bg-emerald-600 hover:bg-emerald-700 transition"
+              onclick="showLoginModal()"
+            >
+              <span
+                data-lucide="shopping-bag"
+                class="w-5 h-5 text-white"
+              ></span>
+              <span
+                class="absolute top-0 right-0 block h-3 w-3 rounded-full ring-2 ring-white bg-amber-400 text-xs font-bold text-stone-800"
+              ></span>
+            </button>
+            <!-- Mobile Menu Button -->
+            <button
+              class="md:hidden p-2 rounded-lg text-stone-700 hover:bg-gray-100 transition"
+              onclick="toggleMenu()"
+            >
+              <span data-lucide="menu" class="w-6 h-6"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mobile Menu (Hidden by Default) -->
+      <div
+        id="mobile-menu"
+        class="hidden md:hidden bg-white border-t border-gray-100"
+      >
+        <div class="px-2 pt-2 pb-3 space-y-1 sm:px-3">
+          <a
+            href="#products"
+            class="block px-3 py-2 rounded-md text-base font-medium text-stone-700 hover:bg-emerald-50 transition"
+            >Shop Fresh Cuts</a
+          >
+          <a
+            href="#about"
+            class="block px-3 py-2 rounded-md text-base font-medium text-stone-700 hover:bg-emerald-50 transition"
+            >Our Story</a
+          >
+          <a
+            href="#contact"
+            class="block px-3 py-2 rounded-md text-base font-medium text-stone-700 hover:bg-emerald-50 transition"
+            >Contact</a
+          >
+        </div>
+      </div>
+    </header>
+
+    <!-- Hero Section -->
+    <div class="hero-bg h-[50vh] flex items-center justify-center text-center">
+      <div class="bg-white/80 p-8 rounded-xl shadow-2xl backdrop-blur-sm mx-4">
+        <h1
+          class="text-4xl sm:text-6xl font-extrabold text-emerald-800 leading-tight"
+        >
+          Farm-Fresh Quality.<br />Delivered.
+        </h1>
+        <p class="mt-4 text-xl text-stone-600 max-w-lg mx-auto">
+          Sustainably raised chicken from our pasture to your plate. Taste the
+          difference.
+        </p>
+        <a
+          href="#products"
+          class="mt-6 inline-flex items-center justify-center px-8 py-3 border-2 border-transparent text-base font-medium rounded-full text-white bg-amber-500 hover:bg-amber-600 shadow-lg transition transform hover:scale-105"
+        >
+          Shop Our Cuts Today
+        </a>
+      </div>
+    </div>
+
+    <!-- Product Section -->
+    <section id="products" class="py-16 bg-white">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <h2
+          class="text-3xl font-bold text-center text-stone-800 mb-10 border-b-2 border-emerald-100 pb-2"
+        >
+          Our Premium Chicken Cuts
+        </h2>
+
+        <!-- Product Grid (This will display real-time data from Firestore via JavaScript) -->
+        <div
+          id="product-list"
+          class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8"
+        >
+          <!-- Products will be injected here by the JavaScript rendering functions (renderProducts/renderMockProducts) -->
+          <p class="col-span-full text-center py-10 text-stone-400">
+            Loading products...
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Farm Story/Value Proposition Section -->
+    <section id="about" class="py-16 bg-emerald-50">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="lg:grid lg:grid-cols-2 lg:gap-12 items-center">
+          <!-- Image Block -->
+          <div class="order-2 lg:order-1 mb-8 lg:mb-0">
+            <img
+              class="rounded-2xl shadow-xl w-full h-80 object-cover"
+              src="https://placehold.co/600x400/065f46/ffffff?text=Happy+Chickens"
+              alt="Happy free-range chickens"
+            />
+          </div>
+
+          <!-- Content Block -->
+          <div class="order-1 lg:order-2">
+            <span
+              class="text-sm font-semibold text-emerald-600 uppercase tracking-widest"
+              >Our Promise</span
+            >
+            <h2 class="mt-2 text-4xl font-extrabold text-stone-800">
+              The Heritage Difference: Ethical & Delicious
+            </h2>
+            <p class="mt-4 text-stone-600">
+              We believe that better farming practices lead to better tasting
+              chicken. Our birds are raised on open pastures, fed a natural,
+              non-GMO diet, and are never given antibiotics or hormones. This
+              commitment to quality and ethics ensures you receive the freshest,
+              most flavorful poultry possible.
+            </p>
+            <ul class="mt-6 space-y-3 text-stone-700">
+              <li class="flex items-center space-x-3">
+                <span
+                  data-lucide="check-circle"
+                  class="w-5 h-5 text-emerald-600"
+                ></span>
+                <span>100% Free-Range & Pasture-Raised</span>
+              </li>
+              <li class="flex items-center space-x-3">
+                <span
+                  data-lucide="check-circle"
+                  class="w-5 h-5 text-emerald-600"
+                ></span>
+                <span>No Antibiotics, No Hormones, Ever</span>
+              </li>
+              <li class="flex items-center space-x-3">
+                <span
+                  data-lucide="check-circle"
+                  class="w-5 h-5 text-emerald-600"
+                ></span>
+                <span>Local Delivery in Temperature-Controlled Boxes</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Contact Footer -->
+    <footer id="contact" class="bg-stone-800 text-white">
+      <div class="max-w-7xl mx-auto py-12 px-4 sm:px-6 lg:px-8">
+        <div
+          class="flex flex-col md:flex-row justify-between items-center border-b border-stone-700 pb-8 mb-8"
+        >
+          <div class="mb-4 md:mb-0">
+            <p class="text-3xl font-black text-emerald-400">Order Fresh.</p>
+            <p class="text-stone-400">
+              Your trusted source for premium poultry.
+            </p>
+          </div>
+          <div class="flex space-x-4">
+            <a
+              href="#"
+              class="text-stone-400 hover:text-emerald-400 transition"
+            >
+              <span data-lucide="instagram" class="w-6 h-6"></span>
+            </a>
+            <a
+              href="#"
+              class="text-stone-400 hover:text-emerald-400 transition"
+            >
+              <span data-lucide="facebook" class="w-6 h-6"></span>
+            </a>
+            <a
+              href="mailto:info@heritagefarm.com"
+              class="text-stone-400 hover:text-emerald-400 transition"
+            >
+              <span data-lucide="mail" class="w-6 h-6"></span>
+            </a>
+          </div>
+        </div>
+
+        <div class="text-center text-sm text-stone-500">
+          &copy; 2025 The Heritage Farm Co. All rights reserved. | Built with
+          Firebase and Tailwind CSS.
+        </div>
+      </div>
+    </footer>
+
+    <!-- Initialize Lucide Icons after content load -->
+    <script>
+      lucide.createIcons();
+    </script>
+  </body>
+</html>
